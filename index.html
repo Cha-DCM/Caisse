@@ -275,6 +275,22 @@
             <div class="field-row"><label><strong>Total impayés</strong></label><span class="mono" id="unpaidTotal" style="font-weight:600">0,00 €</span></div>
           </div>
           <div class="card">
+            <h2 class="bo"><span class="dot"></span>Comptage du coffre</h2>
+            <p class="hint">Quantité de chaque billet, pièce et chèque ANCV présents dans le coffre. Information à part : elle n'entre pas dans le calcul de l'écart.</p>
+            <div class="scroll-x">
+              <table>
+                <thead><tr><th>Dénomination</th><th class="r">Qté</th><th class="r">Montant</th></tr></thead>
+                <tbody id="coffreEspBody"></tbody>
+                <tfoot><tr><td colspan="2">Espèces dans le coffre</td><td class="r mono" id="cofTotEsp">0,00 €</td></tr></tfoot>
+              </table>
+              <table style="margin-top:10px">
+                <tbody id="coffreAncvBody"></tbody>
+                <tfoot><tr><td colspan="2">Chèques ANCV dans le coffre</td><td class="r mono" id="cofTotAncv">0,00 €</td></tr></tfoot>
+              </table>
+            </div>
+            <div class="field-row" style="border-top:2px solid var(--line);margin-top:6px"><label><strong>Total coffre</strong></label><span class="mono" id="cofTotal" style="font-weight:600">0,00 €</span></div>
+          </div>
+          <div class="card">
             <h2 class="bo"><span class="dot"></span>Commentaire</h2>
             <p class="hint">Note libre du back office sur ce contrôle (facultatif).</p>
             <textarea id="ctrlComment" rows="3" placeholder="Ex. écart CB dû à un remboursement client, à revoir avec…" style="width:100%;padding:11px 12px;border:1.5px solid var(--line);border-radius:11px;font-family:'Instrument Sans',sans-serif;font-size:14px;background:#fff;resize:vertical;color:var(--ink)"></textarea>
@@ -289,6 +305,7 @@
             <div class="sum-line"><span class="lbl">Total global</span><span class="val" id="rGlobal">0,00 €</span></div>
             <div class="sum-line"><span class="lbl">Total collecté</span><span class="val" id="rCollecte">0,00 €</span></div>
             <div class="sum-ecart ok" id="ecartBox"><span class="t-lbl">Écart global</span><span class="t-val" id="ecartGlobal">0,00 €</span><span class="t-st" id="statutGlobal">✓ Aucun écart</span></div>
+            <div class="sum-line" style="margin-top:10px"><span class="lbl">🔒 Total coffre</span><span class="val" id="rCoffre">0,00 €</span></div>
             <button class="save-btn" id="saveCtrlBtn">💾 Enregistrer le contrôle</button>
             <p class="saved-note" id="ctrlSavedNote"></p>
             <div class="actions"><button id="copyCtrlBtn">📋 Copier</button><button id="csvCtrlBtn">⬇ CSV</button><button id="printCtrlBtn">🖨 PDF</button></div>
@@ -478,7 +495,8 @@ function computeControl(){
   const boxCls=(remb>0||imp>0)?sg.cls:worst;
   $('ecartBox').className='sum-ecart '+boxCls;
   $('statutGlobal').textContent=boxCls==='ok'?'✓ Aucun écart':boxCls==='warn'?'⚠ Écart mineur à vérifier':'✕ Écart important !';
-  return {comptee,tc,tcol,remb,imp,impCB,impEsp,glob,ecart,statut:sg.txt};
+  const cof=computeCoffre();
+  return {comptee,tc,tcol,remb,imp,impCB,impEsp,glob,ecart,statut:sg.txt,coffre:cof};
 }
 
 /* ---------- Impayés ---------- */
@@ -500,6 +518,34 @@ function unpaidTotal(list,mode){return (list||[]).reduce((s,x)=>s+((!mode||x.mod
 function fillUnpaids(list){$('unpaidList').innerHTML='';(list&&list.length?list:[{}]).forEach(x=>addUnpaidRow(x.montant,x.mode,x.motif));}
 $('addUnpaidBtn').addEventListener('click',()=>{addUnpaidRow();const rows=document.querySelectorAll('#unpaidList .rf-amt');rows[rows.length-1].focus();});
 fillUnpaids([]);
+
+/* ---------- Comptage du coffre (information, hors calcul d'écart) ---------- */
+(function buildCoffreCount(){
+  const row=(lab,id,mid)=>`<tr><td class="den">${lab}</td><td class="r"><input class="qty" type="number" min="0" step="1" id="${id}" placeholder="0"></td><td class="r"><span class="amt zero" id="${mid}">0,00 €</span></td></tr>`;
+  $('coffreEspBody').innerHTML=ESPECES.map((v,i)=>row(labelDen(v),'cof_e'+i,'cof_em'+i)).join('');
+  $('coffreAncvBody').innerHTML=ANCV.map((v,i)=>row('ANCV '+v+' €','cof_a'+i,'cof_am'+i)).join('');
+})();
+function computeCoffre(){
+  let te=0,ta=0;
+  const line=(qId,mId,v)=>{const q=parseInt(($(qId)||{}).value)||0,m=q*v,c=$(mId);if(c){c.textContent=eur(m);c.classList.toggle('zero',m===0);}return m;};
+  ESPECES.forEach((v,i)=>te+=line('cof_e'+i,'cof_em'+i,v));
+  ANCV.forEach((v,i)=>ta+=line('cof_a'+i,'cof_am'+i,v));
+  const set=(id,v)=>{const el=$(id);if(el)el.textContent=v;};
+  set('cofTotEsp',eur(te));set('cofTotAncv',eur(ta));set('cofTotal',eur(te+ta));set('rCoffre',eur(te+ta));
+  return {especes:te,ancv:ta,total:te+ta};
+}
+function getCoffre(){
+  const esp={},anc={};let any=false;
+  ESPECES.forEach((v,i)=>{const q=parseInt($('cof_e'+i).value)||0;esp[i]=q;if(q)any=true;});
+  ANCV.forEach((v,i)=>{const q=parseInt($('cof_a'+i).value)||0;anc[i]=q;if(q)any=true;});
+  if(!any)return null; // rien compté → on n'enregistre pas de comptage
+  const t=computeCoffre();return {especes:esp,ancv:anc,totalEsp:t.especes,totalAncv:t.ancv,total:t.total};
+}
+function fillCoffre(c){
+  ESPECES.forEach((v,i)=>$('cof_e'+i).value=(c&&c.especes&&c.especes[i])||'');
+  ANCV.forEach((v,i)=>$('cof_a'+i).value=(c&&c.ancv&&c.ancv[i])||'');
+  computeCoffre();
+}
 
 /* ---------- Remboursements ---------- */
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
@@ -565,7 +611,7 @@ function recomputeTotals(rec){const comptee=rec.comptee||{};const ctrl=rec.contr
   ROWS.forEach(r=>{if(!r.reconcile)return;tc+=comptee[r.key]||0;if(ctrl[r.key])tcol+=(ctrl[r.key].beta||0)+(ctrl[r.key].zelty||0);});
   const remb=refundTotal(rec.refunds); // anciennes caisses : pas de remboursements → 0
   const imp=unpaidTotal(rec.unpaids),impCB=unpaidTotal(rec.unpaids,'CB'),impEsp=unpaidTotal(rec.unpaids,'Espèces'); // anciennes caisses : pas d'impayés → 0
-  const ecart=tc+remb-imp-tcol;return{comptee:tc,rembourse:remb,impayes:imp,impayesCB:impCB,impayesEsp:impEsp,global:tc+remb-imp,collecte:tcol,ecart,statut:statutFor(ecart).txt,espDepot:comptee.especes||0,hasControl:!!rec.control};}
+  const ecart=tc+remb-imp-tcol;return{comptee:tc,rembourse:remb,impayes:imp,impayesCB:impCB,impayesEsp:impEsp,coffre:rec.coffre?Number(rec.coffre.total)||0:null,global:tc+remb-imp,collecte:tcol,ecart,statut:statutFor(ecart).txt,espDepot:comptee.especes||0,hasControl:!!rec.control};}
 
 /* ---------- Contrôle : verrou + charger + enregistrer ---------- */
 function tryCtrlUnlock(){if($('ctrlPwd').value===MDP_CONTROLE){controlUnlocked=true;$('ctrlLock').style.display='none';$('ctrlContent').style.display='block';loadControl();}
@@ -587,6 +633,7 @@ async function loadControl(){
   $('ctrlComment').value=rec.comment||'';
   fillRefunds(rec.refunds||[]);
   fillUnpaids(rec.unpaids||[]);
+  fillCoffre(rec.coffre||null); // anciennes caisses : pas de comptage coffre → vide
   computeControl();
 }
 $('saveCtrlBtn').addEventListener('click',async()=>{
@@ -599,7 +646,7 @@ $('saveCtrlBtn').addEventListener('click',async()=>{
   rec.control={};
   ROWS.forEach(r=>{if(r.ctype!=='sum')rec.control[r.key]={beta:num('beta_'+r.key),zelty:num('zelty_'+r.key)};});
   ROWS.forEach(r=>{if(r.ctype==='sum')rec.control[r.key]={beta:r.sumOf.reduce((s,k)=>s+(rec.control[k]?rec.control[k].beta:0),0),zelty:r.sumOf.reduce((s,k)=>s+(rec.control[k]?rec.control[k].zelty:0),0)};});
-  rec.controlAt=new Date().toISOString();rec.comment=$('ctrlComment').value.trim();rec.refunds=getRefunds();rec.unpaids=getUnpaids();rec.totals=recomputeTotals(rec);
+  rec.controlAt=new Date().toISOString();rec.comment=$('ctrlComment').value.trim();rec.refunds=getRefunds();rec.unpaids=getUnpaids();rec.coffre=getCoffre();rec.totals=recomputeTotals(rec);
   currentRecord=rec;await putRecord(rec);
   $('ctrlSavedNote').textContent='Contrôle enregistré ✓ — '+new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
   toast(`Contrôle ${SALLE} du ${date} enregistré ✓`);
@@ -637,7 +684,7 @@ async function renderArchives(){
     const cmt=(rec.comment||'').trim();
     const row=document.createElement('div');row.className='arch-row';
     row.innerHTML=`<span class="a-date">${d}</span><span class="badge ${cls}">${txt}</span>
-      <span class="a-tot">comptée ${eur(t.comptee||0)}${remb?' · remboursé '+eur(remb):''}${imp?' · impayés '+eur(imp):''}${hasCtrl?' · écart '+signEur(t.ecart||0):''}</span>
+      <span class="a-tot">comptée ${eur(t.comptee||0)}${remb?' · remboursé '+eur(remb):''}${imp?' · impayés '+eur(imp):''}${hasCtrl?' · écart '+signEur(t.ecart||0):''}${rec.coffre?' · 🔒 coffre '+eur(Number(rec.coffre.total)||0):''}</span>
       <span class="a-spacer"></span><button data-load="${rec.date}">Ouvrir la saisie</button><button class="del" data-del="${rec.date}">🗑</button>
       ${cmt?`<div class="a-cmt">💬 ${esc(cmt)}</div>`:''}`;
     list.appendChild(row);});
@@ -662,6 +709,7 @@ function recapCtrl(){const r=computeControl();let t=`CONTRÔLE CAISSE — ${SALL
   t+=`Total remboursé : ${eur(r.remb)}\n`;
   getUnpaids().forEach(x=>{t+=`  Impayé (${x.mode}) : ${eur(x.montant)}${x.motif?' — '+x.motif:''}\n`;});
   t+=`Total impayés : ${eur(r.imp)} (CB ${eur(r.impCB)} · Espèces ${eur(r.impEsp)})\n`;
+  if(r.coffre&&r.coffre.total)t+=`Coffre : ${eur(r.coffre.total)} (espèces ${eur(r.coffre.especes)} · ANCV ${eur(r.coffre.ancv)})\n`;
   t+=`Total global : ${eur(r.glob)}\nTotal collecté : ${eur(r.tcol)}\n`;
   t+=`\nÉCART GLOBAL : ${signEur(r.ecart)} (${r.statut})`;
   const cmt=$('ctrlComment').value.trim();if(cmt)t+=`\n\nCommentaire : ${cmt}`;
@@ -679,6 +727,7 @@ $('csvCtrlBtn').addEventListener('click',()=>{const r=computeControl();const d=$
   getUnpaids().forEach(x=>rows.push(['Impaye '+x.mode,(Number(x.montant)||0).toFixed(2),(x.motif||'').replace(/;/g,',')]));
   rows.push(['Total impayes CB',r.impCB.toFixed(2)]);rows.push(['Total impayes Especes',r.impEsp.toFixed(2)]);rows.push(['Total impayes',r.imp.toFixed(2)]);
   rows.push(['Total global',r.glob.toFixed(2)]);rows.push(['Total collecte',r.tcol.toFixed(2)]);
+  rows.push(['Coffre especes',r.coffre.especes.toFixed(2)]);rows.push(['Coffre ANCV',r.coffre.ancv.toFixed(2)]);rows.push(['Total coffre',r.coffre.total.toFixed(2)]);
   rows.push(['Ecart global',r.ecart.toFixed(2)]);rows.push(['Statut',r.statut]);rows.push(['Commentaire',$('ctrlComment').value.trim().replace(/;/g,',').replace(/\n/g,' ')]);
   dl(rows,`controle_${SALLE}_${d}.csv`);});
 
