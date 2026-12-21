@@ -196,7 +196,7 @@
             <tfoot><tr><td colspan="2">Total ANCV papier</td><td class="r mono" id="totalAncv">0,00 €</td></tr></tfoot>
           </table>
         </div>
-        <div class="card">
+        <div class="card" style="display:none"><!-- Erreur CB masquée à l'accueil ; champ conservé pour les anciennes caisses -->
           <h2 class="gold"><span class="dot"></span>Correction</h2>
           <p class="hint">Erreur de carte bancaire relevée sur la journée.</p>
           <div class="field-row"><label>Erreur CB <span style="color:var(--muted);font-size:12px">(déduite des espèces)</span></label><div class="euro"><input type="number" step="0.01" id="erreurCB" placeholder="0,00"></div></div>
@@ -717,7 +717,7 @@ function deleteRemote(s,d){if(!GAS_URL)return;try{fetch(GAS_URL,{method:'POST',m
 
 /* ---------- Exports ---------- */
 function dl(rows,name){const csv=rows.map(x=>x.join(';')).join('\n');const blob=new Blob(["\ufeff"+csv],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();toast('CSV téléchargé ✓');}
-function recapSaisie(){const r=computeSaisie();return `CAISSE COMPTÉE (accueil) — ${SALLE}\nDate : ${$('dateJour').value}\n\nEspèces : ${eur(r.especes)}\nANCV papier : ${eur(r.ancv)}\nErreur CB : ${eur(r.erreur)}\n\nTotal compté : ${eur(r.especes+r.ancv)}\nEspèces à déposer : ${eur(r.especes)}`;}
+function recapSaisie(){const r=computeSaisie();return `CAISSE COMPTÉE (accueil) — ${SALLE}\nDate : ${$('dateJour').value}\n\nEspèces : ${eur(r.especes)}\nANCV papier : ${eur(r.ancv)}\n${r.erreur?'Erreur CB : '+eur(r.erreur)+'\n':''}\nTotal compté : ${eur(r.especes+r.ancv)}\nEspèces à déposer : ${eur(r.especes)}`;}
 $('copyBtn').addEventListener('click',()=>navigator.clipboard.writeText(recapSaisie()).then(()=>toast('Copié ✓')).catch(()=>toast('Copie impossible')));
 $('printBtn').addEventListener('click',()=>window.print());
 $('csvBtn').addEventListener('click',()=>{const r=computeSaisie();const d=$('dateJour').value;dl([['Salle',SALLE],['Date',d],[],['Especes',r.especes.toFixed(2)],['ANCV papier',r.ancv.toFixed(2)],['Erreur CB',r.erreur.toFixed(2)],['Total compte',(r.especes+r.ancv).toFixed(2)]],`caisse_${SALLE}_${d}.csv`);});
